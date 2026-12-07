@@ -24,6 +24,12 @@ if not exist build mkdir build
         set "MAZE_FONTE=%%~fF"
         echo "!MAZE_FONTE:\=/!"
     )
+    if exist app (
+        for /r app %%F in (*.java) do (
+            set "MAZE_FONTE=%%~fF"
+            echo "!MAZE_FONTE:\=/!"
+        )
+    )
     if exist tests (
         for /r tests %%F in (*.java) do (
             set "MAZE_FONTE=%%~fF"
@@ -42,7 +48,14 @@ if /I "%~1"=="--test" (
         exit /b 1
     )
     "!MAZE_JAVA!" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -cp build br.edu.unb.mazerunner.testes.TestesGabriel
+    if errorlevel 1 exit /b 1
+    echo.
+    "!MAZE_JAVA!" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -cp build br.edu.unb.mazerunner.testes.TestesMaria
     exit /b !errorlevel!
 )
-start "" "!MAZE_JAVAW!" -cp build br.edu.unb.mazerunner.demo.PreviaLocal
+if /I "%~1"=="--previa" (
+    start "" "!MAZE_JAVAW!" -cp build br.edu.unb.mazerunner.demo.PreviaLocal
+    exit /b 0
+)
+start "" "!MAZE_JAVAW!" -Dfile.encoding=UTF-8 -cp build br.edu.unb.mazerunner.app.JanelaPrincipal
 exit /b 0

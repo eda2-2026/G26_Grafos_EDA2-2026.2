@@ -1,9 +1,13 @@
 package br.edu.unb.mazerunner.testes;
 
+import br.edu.unb.mazerunner.analise.*;
 import br.edu.unb.mazerunner.busca.*;
 import br.edu.unb.mazerunner.edicao.*;
 import br.edu.unb.mazerunner.modelo.*;
 import br.edu.unb.mazerunner.navegacao.*;
+import br.edu.unb.mazerunner.persistencia.*;
+import java.io.IOException;
+import java.nio.file.*;
 import java.util.*;
 
 /** Testes da parte de Maria Laura, sem bibliotecas externas; falhas encerram com código 1. */
@@ -54,6 +58,38 @@ public final class TestesMaria {
             if (!q.equals(m.inicio()) && !q.equals(m.destino()) && rng.nextDouble() < densidade) m.definirParede(q, true);
         }
         return m;
+    }
+
+    private static void mesmoMapa(Labirinto a, Labirinto b) {
+        igual(a.linhas(), b.linhas()); igual(a.colunas(), b.colunas());
+        igual(a.inicio(), b.inicio()); igual(a.destino(), b.destino());
+        for (int l = 0; l < a.linhas(); l++) for (int c = 0; c < a.colunas(); c++)
+            igual(a.ehParede(p(l, c)), b.ehParede(p(l, c)));
+    }
+    private interface Acao { void executar() throws Exception; }
+    /** Como falha(), para métodos com exceções verificadas; devolve a exceção para conferir a mensagem. */
+    private static <T extends Throwable> T lanca(Class<T> tipo, Acao acao) {
+        try { acao.executar(); }
+        catch (Throwable t) {
+            if (tipo.isInstance(t)) return tipo.cast(t);
+            throw new AssertionError("Exceção inesperada: " + t, t);
+        }
+        throw new AssertionError("Era esperada " + tipo.getSimpleName());
+    }
+    private static Labirinto ler(String texto) {
+        try { return ArquivoMapa.interpretar(texto); }
+        catch (ArquivoMapaException e) { throw new AssertionError("Arquivo válido recusado: " + e.getMessage(), e); }
+    }
+    private static String invalido(String texto) {
+        return lanca(ArquivoMapaException.class, () -> ArquivoMapa.interpretar(texto)).getMessage();
+    }
+    private static Path pastaTemporaria() {
+        try { return Files.createTempDirectory("maze-testes"); }
+        catch (IOException e) { throw new AssertionError(e); }
+    }
+    private static void apagar(Path pasta) throws IOException {
+        try (var arquivos = Files.list(pasta)) { for (Path q : arquivos.toList()) Files.delete(q); }
+        Files.delete(pasta);
     }
 
     private static int livres(Labirinto m) {
@@ -189,8 +225,170 @@ public final class TestesMaria {
         });
     }
 
+    private static void floodFill() {
+        teste("Flood fill em grade livre marca todas as células, a partir da semente", () -> {
+            RegiaoAlcancavel r = FloodFill.preencher(new Labirinto(4, 6), p(2, 3));
+            igual(24, r.tamanho()); igual(p(2, 3), r.semente()); igual(p(2, 3), r.celulas().get(0));
+            igual(24, new HashSet<>(r.celulas()).size());
+        });
+        teste("Flood fill com regiões separadas para nas paredes", () -> {
+            Labirinto m = new Labirinto(3, 5);
+            for (int l = 0; l < 3; l++) m.definirParede(p(l, 2), true);
+            RegiaoAlcancavel esquerda = FloodFill.preencher(m, p(0, 0)), direita = FloodFill.preencher(m, p(2, 4));
+            igual(6, esquerda.tamanho()); igual(6, direita.tamanho());
+            verificar(esquerda.contem(p(2, 1)) && !esquerda.contem(p(0, 3)), "Atravessou a parede");
+            verificar(!esquerda.contem(p(1, 2)), "Incluiu parede");
+            verificar(!esquerda.contem(m.destino()) && direita.contem(m.destino()), "Destino na região errada");
+            verificar(!esquerda.contem(p(-1, 0)) && !esquerda.contem(p(0, 9)) && !esquerda.contem(null), "Fora da grade");
+        });
+        teste("Flood fill não atravessa diagonais", () -> {
+            Labirinto m = new Labirinto(2, 2); m.definirParede(p(0, 1), true); m.definirParede(p(1, 0), true);
+            RegiaoAlcancavel r = FloodFill.preencher(m, p(0, 0));
+            igual(1, r.tamanho()); verificar(!r.contem(p(1, 1)), "Atravessou diagonal");
+        });
+        teste("Flood fill não muda paredes nem posições", () -> {
+            Labirinto m = new Labirinto(4, 4); m.definirParede(p(1, 1), true); m.definirDestino(p(3, 0));
+            FloodFill.preencher(m, p(0, 0));
+            verificar(m.ehParede(p(1, 1)), "Removeu parede"); igual(1, EdicaoMapa.contarParedes(m));
+            igual(p(0, 0), m.inicio()); igual(p(3, 0), m.destino());
+            Navegador n = new Navegador(new Labirinto(3, 3)); n.passoManual();
+            Posicao atual = n.posicaoAtual(); FloodFill.preencher(n.mapa(), atual); igual(atual, n.posicaoAtual());
+        });
+        teste("Flood fill rejeita semente inválida e protege a lista", () -> {
+            Labirinto m = new Labirinto(3, 3); m.definirParede(p(1, 1), true);
+            falha(IllegalArgumentException.class, () -> FloodFill.preencher(m, p(1, 1)));
+            falha(IllegalArgumentException.class, () -> FloodFill.preencher(m, p(5, 5)));
+            falha(NullPointerException.class, () -> FloodFill.preencher(null, p(0, 0)));
+            falha(UnsupportedOperationException.class, () -> FloodFill.preencher(m, p(0, 0)).celulas().clear());
+        });
+        teste("Região calculada no snapshot muda só quando é recalculada após edição", () -> {
+            Navegador n = new Navegador(new Labirinto(3, 3));
+            RegiaoAlcancavel antes = FloodFill.preencher(n.mapa(), n.posicaoAtual());
+            n.definirParede(p(0, 1), true); n.definirParede(p(1, 0), true);
+            igual(9, antes.tamanho()); igual(1, FloodFill.preencher(n.mapa(), n.posicaoAtual()).tamanho());
+        });
+        teste("Flood fill marca exatamente o que a BFS alcança (mapas aleatórios)", () -> {
+            Random rng = new Random(77);
+            for (int caso = 0; caso < 60; caso++) {
+                Labirinto m = aleatorio(rng, 2 + rng.nextInt(7), 2 + rng.nextInt(7), 0.4);
+                RegiaoAlcancavel r = FloodFill.preencher(m, m.inicio());
+                for (int l = 0; l < m.linhas(); l++) for (int c = 0; c < m.colunas(); c++) {
+                    Posicao q = p(l, c);
+                    boolean alcanca = m.livre(q) && bfs(m, m.inicio(), q).encontrou();
+                    igual(alcanca, r.contem(q));
+                }
+                igual(bfs(m, m.inicio(), m.destino()).encontrou(), r.contem(m.destino()));
+                mapasAleatorios++;
+            }
+        });
+        teste("Flood fill em 200x200 termina sem recursão", () -> {
+            Labirinto m = new Labirinto(200, 200);
+            for (int l = 0; l < 199; l++) m.definirParede(p(l, 100), true);
+            igual(40000 - 199, FloodFill.preencher(m, p(0, 0)).tamanho());
+            m.definirParede(p(199, 100), true);
+            RegiaoAlcancavel esquerda = FloodFill.preencher(m, p(0, 0));
+            igual(200 * 100, esquerda.tamanho()); verificar(!esquerda.contem(m.destino()), "Destino deveria estar isolado");
+        });
+    }
+
+    private static final String PEQUENO = "MAZERUNNER 1\ndimensoes 3 4\ninicio 0 0\ndestino 2 3\n..#.\n..#.\n....\n";
+
+    private static void arquivos() {
+        teste("Arquivo: formato exato e leitura do mesmo texto", () -> {
+            Labirinto m = new Labirinto(3, 4); m.definirParede(p(0, 2), true); m.definirParede(p(1, 2), true);
+            igual(PEQUENO, ArquivoMapa.formatar(m)); mesmoMapa(m, ler(PEQUENO));
+        });
+        teste("Ida e volta preserva dimensões, paredes e posições (aleatórios e 200x200)", () -> {
+            Random rng = new Random(11);
+            for (int caso = 0; caso < 40; caso++) {
+                Labirinto m = aleatorio(rng, 1 + rng.nextInt(30), 1 + rng.nextInt(30), 0.3);
+                mesmoMapa(m, ler(ArquivoMapa.formatar(m)));
+            }
+            Labirinto grande = aleatorio(rng, 200, 200, 0.3); mesmoMapa(grande, ler(ArquivoMapa.formatar(grande)));
+        });
+        teste("Ida e volta com início igual ao destino e paredes nos cantos", () -> {
+            Labirinto m = new Labirinto(4, 4); m.definirInicio(p(2, 1)); m.definirDestino(p(2, 1));
+            m.definirParede(p(0, 0), true); m.definirParede(p(3, 3), true);
+            mesmoMapa(m, ler(ArquivoMapa.formatar(m)));
+        });
+        teste("Aceita CRLF, BOM, espaços no fim e linhas vazias no final", () -> {
+            mesmoMapa(ler(PEQUENO), ler("\uFEFF" + PEQUENO.replace("\n", "  \r\n") + "\r\n\r\n"));
+        });
+        teste("Conteúdo inválido: cabeçalho, versão e linhas de configuração", () -> {
+            verificar(invalido("").contains("vazio"), "Vazio aceito");
+            verificar(invalido("labirinto\n").startsWith("Linha 1"), "Sem número da linha");
+            verificar(invalido(PEQUENO.replace("MAZERUNNER 1", "MAZERUNNER 2")).contains("versão"), "Versão aceita");
+            invalido("MAZERUNNER 1\n");
+            invalido(PEQUENO.replace("dimensoes 3 4", "dimensoes 3"));
+            invalido(PEQUENO.replace("dimensoes 3 4", "tamanho 3 4"));
+            invalido(PEQUENO.replace("inicio 0 0", "inicio a b"));
+            invalido(PEQUENO.replace("destino 2 3", "destino 99999999999 3"));
+        });
+        teste("Conteúdo inválido: dimensões fora de 1 a 200, recusadas antes de alocar", () -> {
+            for (String d : new String[]{"0 4", "3 0", "-1 4", "201 4", "3 201", "2147483647 2147483647"})
+                verificar(invalido(PEQUENO.replace("dimensoes 3 4", "dimensoes " + d)).startsWith("Linha 2"), "Dimensão " + d);
+        });
+        teste("Conteúdo inválido: grade incompleta, excedente, largura errada e símbolo", () -> {
+            invalido(PEQUENO.replace("....\n", ""));
+            invalido(PEQUENO + "....\n");
+            verificar(invalido(PEQUENO.replace("..#.\n....", "..#.\n...")).startsWith("Linha 7"), "Linha errada");
+            verificar(invalido(PEQUENO.replace("....\n", "..S.\n")).contains("'S'"), "Símbolo aceito");
+        });
+        teste("Conteúdo inválido: início/destino fora da grade ou sobre parede", () -> {
+            verificar(invalido(PEQUENO.replace("inicio 0 0", "inicio 3 0")).contains("fora"), "Início fora aceito");
+            verificar(invalido(PEQUENO.replace("inicio 0 0", "inicio -1 0")).contains("fora"), "Início negativo aceito");
+            verificar(invalido(PEQUENO.replace("destino 2 3", "destino 0 2")).contains("parede"), "Destino em parede aceito");
+        });
+        teste("Salvar e carregar em disco; recusa inexistente, grande demais e UTF-8 inválido", () -> {
+            try {
+                Path pasta = pastaTemporaria(), arquivo = pasta.resolve("mapa teste.maze");
+                Labirinto m = aleatorio(new Random(5), 13, 21, 0.25);
+                ArquivoMapa.salvar(m, arquivo); mesmoMapa(m, ArquivoMapa.carregar(arquivo));
+                Labirinto outro = new Labirinto(2, 2); ArquivoMapa.salvar(outro, arquivo); mesmoMapa(outro, ArquivoMapa.carregar(arquivo));
+                lanca(NoSuchFileException.class, () -> ArquivoMapa.carregar(pasta.resolve("nao-existe.maze")));
+                Path grande = Files.write(pasta.resolve("grande.maze"), new byte[(int) ArquivoMapa.TAMANHO_MAXIMO_BYTES + 1]);
+                verificar(lanca(ArquivoMapaException.class, () -> ArquivoMapa.carregar(grande)).getMessage().contains("grande"), "Tamanho");
+                Path binario = Files.write(pasta.resolve("binario.maze"), new byte[]{(byte) 0xC3, (byte) 0x28, 10});
+                verificar(lanca(ArquivoMapaException.class, () -> ArquivoMapa.carregar(binario)).getMessage().contains("UTF-8"), "UTF-8");
+                apagar(pasta);
+            } catch (IOException | ArquivoMapaException e) { throw new AssertionError(e); }
+        });
+        teste("Erro de leitura preserva o mapa aberto; arquivo válido substitui e reinicia na origem", () -> {
+            try {
+                Path pasta = pastaTemporaria(), ruim = pasta.resolve("ruim.maze"), bom = pasta.resolve("bom.maze");
+                Files.writeString(ruim, PEQUENO.replace("....\n", "..x.\n"));
+                Files.writeString(bom, PEQUENO);
+                Navegador n = new Navegador(new Labirinto(5, 5)); n.definirParede(p(2, 2), true); n.calcularRota(); n.passoManual();
+                Posicao atual = n.posicaoAtual(); Labirinto antes = n.mapa(); EstadoNavegacao estadoAntes = n.estado();
+                // Mesma ordem da janela: carregar (validar) primeiro, substituir só se deu certo.
+                lanca(ArquivoMapaException.class, () -> n.substituirLabirinto(ArquivoMapa.carregar(ruim)));
+                mesmoMapa(antes, n.mapa()); igual(atual, n.posicaoAtual()); igual(estadoAntes, n.estado());
+                n.substituirLabirinto(ArquivoMapa.carregar(bom));
+                igual(4, n.mapa().colunas()); igual(p(0, 0), n.posicaoAtual()); igual(0, n.metricas().passosPercorridos());
+                n.continuar(); igual(5, n.metricas().passosPlanejados());
+                apagar(pasta);
+            } catch (IOException | ArquivoMapaException e) { throw new AssertionError(e); }
+        });
+        teste("Os três mapas de exemplo: rotas alternativas, sem solução e regiões isoladas", () -> {
+            try {
+                Labirinto rotas = ArquivoMapa.carregar(Path.of("mapas", "rotas-alternativas.maze"));
+                ResultadoBusca b = bfs(rotas, rotas.inicio(), rotas.destino()), d = dfs(rotas);
+                verificar(b.encontrou() && d.passos() > b.passos(), "Deveria haver rota mínima e uma rota DFS mais longa");
+                Labirinto semSolucao = ArquivoMapa.carregar(Path.of("mapas", "sem-solucao.maze"));
+                verificar(!dfs(semSolucao).encontrou(), "Sem solução tem rota");
+                verificar(!FloodFill.preencher(semSolucao, semSolucao.inicio()).contem(semSolucao.destino()), "Destino alcançável");
+                Labirinto isoladas = ArquivoMapa.carregar(Path.of("mapas", "regioes-isoladas.maze"));
+                RegiaoAlcancavel r = FloodFill.preencher(isoladas, isoladas.inicio());
+                verificar(r.contem(isoladas.destino()), "Regiões isoladas deveria ter rota");
+                verificar(r.tamanho() < livres(isoladas), "Deveria haver células livres fora da região");
+            } catch (IOException | ArquivoMapaException e) {
+                throw new AssertionError("Rode os testes a partir da pasta do projeto (onde fica mapas/).", e);
+            }
+        });
+    }
+
     public static void main(String[] args) {
-        edicao(); dfs();
+        edicao(); dfs(); floodFill(); arquivos();
         System.out.println("\nAPROVADOS: " + aprovados + " testes de Maria. Mapas aleatórios comparados com a BFS: " + mapasAleatorios + ".");
     }
 }

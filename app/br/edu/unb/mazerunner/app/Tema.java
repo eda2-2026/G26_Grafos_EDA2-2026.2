@@ -14,8 +14,12 @@ final class Tema {
     static final Color ERRO = new Color(175, 45, 45);
     static final Color CELULA_LIVRE = new Color(226, 232, 240);
     static final Color BORDA_CELULA = new Color(158, 176, 194);
+    static final Color ROTA = new Color(96, 199, 168);
+    static final Color EXPLORADA = new Color(150, 202, 238);
+    static final Color PONTO_EXPLORADA = new Color(49, 104, 146);
     static final Color INICIO = new Color(0, 132, 111);
     static final Color DESTINO = new Color(185, 114, 0);
+    static final Color PERSONAGEM = new Color(51, 106, 213);
 
     private static final String FAMILIA = escolherFamilia();
 

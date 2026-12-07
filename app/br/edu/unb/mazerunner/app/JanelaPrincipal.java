@@ -1,20 +1,31 @@
 package br.edu.unb.mazerunner.app;
 
+import br.edu.unb.mazerunner.busca.Busca;
+import br.edu.unb.mazerunner.busca.BuscaBFS;
+import br.edu.unb.mazerunner.busca.BuscaDFS;
 import br.edu.unb.mazerunner.edicao.EdicaoMapa;
 import br.edu.unb.mazerunner.modelo.Labirinto;
 import br.edu.unb.mazerunner.modelo.Posicao;
+import br.edu.unb.mazerunner.navegacao.EstadoNavegacao;
+import br.edu.unb.mazerunner.navegacao.MetricasNavegacao;
+import br.edu.unb.mazerunner.navegacao.Navegador;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.EnumMap;
+import java.util.Locale;
 import java.util.function.Supplier;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
 /**
- * Janela do Maze Runner. Nesta etapa: grade e ferramentas do editor.
- * A rota, a DFS e a navegação entram nas próximas etapas, ligadas ao Navegador.
- * Usar apenas na thread de eventos do Swing.
+ * Janela do Maze Runner: editor, escolha BFS/DFS, rota e navegação do personagem.
+ *
+ * Toda alteração passa pelos métodos do {@link Navegador} (seção 3 de docs/INTEGRACAO.md);
+ * a grade só desenha snapshots. O Swing Timer fica ativo apenas em EM_MOVIMENTO.
+ * Usar somente na thread de eventos do Swing.
  */
 public final class JanelaPrincipal extends JFrame {
     private static final long serialVersionUID = 1L;
@@ -27,16 +38,29 @@ public final class JanelaPrincipal extends JFrame {
         Ferramenta(String rotulo) { this.rotulo = rotulo; }
     }
 
-    /** Mapa em edição. A grade só recebe cópias para desenhar. */
-    private transient Labirinto mapa = new Labirinto(LINHAS_PADRAO, COLUNAS_PADRAO);
+    private final transient Busca bfs = new BuscaBFS();
+    private final transient Busca dfs = new BuscaDFS();
+    private final transient Navegador navegador = new Navegador(new Labirinto(LINHAS_PADRAO, COLUNAS_PADRAO), bfs);
     private final PainelLabirinto grade = new PainelLabirinto();
     private final JLabel mensagem = new JLabel(" ");
     private final JLabel resumo = new JLabel(" ");
+    private final JLabel estado = new JLabel(" ");
+    private final JLabel explicacaoAlgoritmo = new JLabel(" ");
+    private final JLabel algoritmo = new JLabel(), planejados = new JLabel(), explorados = new JLabel(),
+            tempo = new JLabel(), percorridos = new JLabel(), restantes = new JLabel();
+    private final JRadioButton opcaoBfs = new JRadioButton("BFS (largura)", true);
+    private final JRadioButton opcaoDfs = new JRadioButton("DFS (profundidade)");
+    private final JButton continuar = new JButton("Iniciar / continuar");
+    private final JButton pausar = new JButton("Pausar");
+    private final JButton passo = new JButton("Um passo");
     private final EnumMap<Ferramenta, JToggleButton> botoesFerramenta = new EnumMap<>(Ferramenta.class);
+    private final Timer relogio;
     private Ferramenta ferramenta = Ferramenta.PAREDE;
+    private boolean mostrarExploracao = true;
 
     public JanelaPrincipal() {
         super("Maze Runner | Grupo 26 - EDA2 2026.2");
+        relogio = new Timer(260, e -> executar(navegador::avancar, null));
         JPanel conteudo = new JPanel(new BorderLayout(16, 12));
         conteudo.setBackground(Tema.FUNDO);
         conteudo.setBorder(new EmptyBorder(18, 20, 12, 20));
@@ -47,7 +71,7 @@ public final class JanelaPrincipal extends JFrame {
                 ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         lateral.setBorder(null);
         lateral.getViewport().setBackground(Tema.FUNDO);
-        lateral.setPreferredSize(new Dimension(320, 560));
+        lateral.setPreferredSize(new Dimension(330, 560));
         lateral.getVerticalScrollBar().setUnitIncrement(18);
         conteudo.add(lateral, BorderLayout.EAST);
         mensagem.setFont(Tema.fonte(Font.PLAIN, 12));
@@ -55,10 +79,13 @@ public final class JanelaPrincipal extends JFrame {
         setContentPane(conteudo);
         atalhos(conteudo);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        setSize(1160, 800);
-        setMinimumSize(new Dimension(960, 680));
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowClosed(WindowEvent e) { relogio.stop(); }
+        });
+        setSize(1180, 820);
+        setMinimumSize(new Dimension(980, 700));
         setLocationRelativeTo(null);
-        avisar("Escolha uma ferramenta e clique ou arraste na grade.");
+        avisar("Desenhe o labirinto, escolha BFS ou DFS e clique em Calcular rota ou Iniciar.");
         atualizar();
     }
 
@@ -72,7 +99,7 @@ public final class JanelaPrincipal extends JFrame {
         JLabel titulo = new JLabel("Maze Runner");
         titulo.setFont(Tema.fonte(Font.BOLD, 28));
         titulo.setForeground(Tema.AZUL_ESCURO);
-        JLabel sub = new JLabel("Monte o labirinto: paredes, início e destino.");
+        JLabel sub = new JLabel("Monte o labirinto, escolha BFS ou DFS e acompanhe o personagem.");
         sub.setForeground(Tema.TEXTO_SUAVE);
         textos.add(titulo);
         textos.add(sub);
@@ -90,6 +117,46 @@ public final class JanelaPrincipal extends JFrame {
         p.setBorder(new EmptyBorder(0, 0, 0, 10));
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
 
+        secao(p, "ALGORITMO");
+        ButtonGroup grupoAlgoritmo = new ButtonGroup();
+        for (JRadioButton opcao : new JRadioButton[]{opcaoBfs, opcaoDfs}) {
+            opcao.setOpaque(false);
+            grupoAlgoritmo.add(opcao);
+        }
+        opcaoBfs.addActionListener(e -> trocarBusca(bfs));
+        opcaoDfs.addActionListener(e -> trocarBusca(dfs));
+        p.add(linha(dupla(opcaoBfs, opcaoDfs)));
+        explicacaoAlgoritmo.setFont(Tema.fonte(Font.PLAIN, 11));
+        explicacaoAlgoritmo.setForeground(Tema.TEXTO_SUAVE);
+        p.add(linha(explicacaoAlgoritmo));
+
+        secao(p, "NAVEGAÇÃO");
+        estado.setFont(Tema.fonte(Font.BOLD, 13));
+        p.add(linha(estado));
+        JButton calcular = new JButton("Calcular rota");
+        calcular.addActionListener(e -> executar(navegador::calcularRota, "Rota calculada a partir da posição atual."));
+        p.add(linha(calcular));
+        continuar.addActionListener(e -> executar(navegador::continuar, "Navegação em andamento."));
+        p.add(linha(continuar));
+        pausar.addActionListener(e -> executar(navegador::pausar, "Navegação pausada."));
+        passo.addActionListener(e -> executar(navegador::passoManual, "Passo manual executado."));
+        p.add(linha(dupla(pausar, passo)));
+        JButton reiniciar = new JButton("Reiniciar na origem");
+        reiniciar.addActionListener(e -> executar(navegador::reiniciar, "Personagem de volta à origem; mapa mantido."));
+        JButton limpar = new JButton("Limpar rota");
+        limpar.addActionListener(e -> executar(navegador::limparResultado, "Rota e exploração apagadas; mapa mantido."));
+        p.add(linha(dupla(reiniciar, limpar)));
+        JSlider velocidade = new JSlider(1, 10, 6);
+        velocidade.setOpaque(false);
+        velocidade.setToolTipText("Velocidade da animação: lenta à esquerda, rápida à direita.");
+        velocidade.addChangeListener(e -> relogio.setDelay(atraso(velocidade.getValue())));
+        relogio.setDelay(atraso(velocidade.getValue()));
+        p.add(linha(rotulado("Velocidade", velocidade)));
+        JCheckBox exploracao = new JCheckBox("Mostrar células exploradas", true);
+        exploracao.setOpaque(false);
+        exploracao.addActionListener(e -> { mostrarExploracao = exploracao.isSelected(); atualizar(); });
+        p.add(linha(exploracao));
+
         secao(p, "FERRAMENTAS");
         ButtonGroup grupo = new ButtonGroup();
         JPanel ferramentas = new JPanel(new GridLayout(2, 2, 6, 6));
@@ -104,29 +171,44 @@ public final class JanelaPrincipal extends JFrame {
             ferramentas.add(b);
         }
         p.add(linha(ferramentas));
-        p.add(linha(texto("Clique ou arraste para desenhar paredes. Botão direito apaga. "
-                + "Teclas 1 a 4 trocam a ferramenta. Início e destino não podem virar parede.")));
+        p.add(linha(texto("Clique ou arraste na grade; botão direito apaga. Teclas 1 a 4 trocam a ferramenta, "
+                + "espaço inicia/pausa. Editar pausa o personagem e invalida a rota.")));
 
         secao(p, "GRADE");
         JButton dimensoes = new JButton("Dimensões…");
         dimensoes.addActionListener(e -> dialogoDimensoes());
         JButton vazia = new JButton("Nova grade vazia");
-        vazia.addActionListener(e -> trocarMapa(() -> new Labirinto(mapa.linhas(), mapa.colunas()),
-                "Grade vazia com as mesmas dimensões."));
+        vazia.addActionListener(e -> {
+            Labirinto atual = navegador.mapa();
+            trocarMapa(() -> new Labirinto(atual.linhas(), atual.colunas()), "Grade vazia com as mesmas dimensões.");
+        });
         p.add(linha(dupla(dimensoes, vazia)));
         JButton semParedes = new JButton("Limpar paredes");
-        semParedes.setToolTipText("Remove as paredes e mantém início e destino.");
-        semParedes.addActionListener(e -> trocarMapa(() -> EdicaoMapa.semParedes(mapa), "Paredes removidas; marcadores mantidos."));
+        semParedes.setToolTipText("Remove as paredes; personagem, início e destino ficam onde estão.");
+        semParedes.addActionListener(e -> limparParedes());
         p.add(linha(semParedes));
         resumo.setFont(Tema.fonte(Font.PLAIN, 12));
         resumo.setForeground(Tema.AZUL_ESCURO);
         p.add(linha(resumo));
 
+        secao(p, "MÉTRICAS");
+        JPanel metricas = new JPanel(new GridLayout(3, 2, 8, 8));
+        metricas.setOpaque(false);
+        metricas.add(metrica("ALGORITMO", algoritmo));
+        metricas.add(metrica("PASSOS DA ROTA", planejados));
+        metricas.add(metrica("EXPLORADOS", explorados));
+        metricas.add(metrica("TEMPO DE BUSCA", tempo));
+        metricas.add(metrica("PERCORRIDOS", percorridos));
+        metricas.add(metrica("RESTANTES", restantes));
+        p.add(linha(metricas));
+
         secao(p, "PRÓXIMAS ETAPAS");
-        p.add(linha(texto("Rota com BFS/DFS, navegação do personagem, flood fill e arquivos.")));
+        p.add(linha(texto("Flood fill da região alcançável, salvar/carregar mapas e mapas de exemplo.")));
         p.add(Box.createVerticalGlue());
         return p;
     }
+
+    private static int atraso(int velocidade) { return 560 - 50 * velocidade; }
 
     private void secao(JPanel p, String titulo) {
         p.add(Box.createVerticalStrut(p.getComponentCount() == 0 ? 0 : 14));
@@ -137,10 +219,39 @@ public final class JanelaPrincipal extends JFrame {
     }
 
     private static JLabel texto(String conteudo) {
-        JLabel rotulo = new JLabel("<html><body style='width:235px'>" + conteudo + "</body></html>");
+        JLabel rotulo = new JLabel(html(conteudo));
         rotulo.setFont(Tema.fonte(Font.PLAIN, 11));
         rotulo.setForeground(Tema.TEXTO_SUAVE);
         return rotulo;
+    }
+
+    /** Texto com largura fixa, para quebrar linha dentro do painel lateral. */
+    private static String html(String conteudo) {
+        return "<html><body style='width:235px'>" + conteudo + "</body></html>";
+    }
+
+    private static JPanel metrica(String titulo, JLabel valor) {
+        JPanel p = new JPanel(new BorderLayout(0, 2));
+        p.setBackground(Color.WHITE);
+        p.setBorder(new EmptyBorder(7, 10, 7, 10));
+        JLabel rotulo = new JLabel(titulo);
+        rotulo.setFont(Tema.fonte(Font.BOLD, 9));
+        rotulo.setForeground(Tema.TEXTO_SUAVE);
+        valor.setFont(Tema.fonte(Font.BOLD, 19));
+        valor.setForeground(Tema.AZUL_ESCURO);
+        p.add(rotulo, BorderLayout.NORTH);
+        p.add(valor, BorderLayout.CENTER);
+        return p;
+    }
+
+    private static JPanel rotulado(String texto, JComponent componente) {
+        JPanel p = new JPanel(new BorderLayout(8, 0));
+        p.setOpaque(false);
+        JLabel rotulo = new JLabel(texto);
+        rotulo.setForeground(Tema.TEXTO_SUAVE);
+        p.add(rotulo, BorderLayout.WEST);
+        p.add(componente, BorderLayout.CENTER);
+        return p;
     }
 
     private static JPanel dupla(JComponent a, JComponent b) {
@@ -167,15 +278,24 @@ public final class JanelaPrincipal extends JFrame {
     private void atalhos(JComponent raiz) {
         InputMap teclas = raiz.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap acoes = raiz.getActionMap();
+        teclas.put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "alternar");
+        acoes.put("alternar", acao(() -> {
+            if (navegador.estado() == EstadoNavegacao.EM_MOVIMENTO) executar(navegador::pausar, "Navegação pausada.");
+            else if (navegador.estado() != EstadoNavegacao.CONCLUIDO) executar(navegador::continuar, "Navegação em andamento.");
+        }));
         Ferramenta[] todas = Ferramenta.values();
         for (int i = 0; i < todas.length; i++) {
             Ferramenta f = todas[i];
             teclas.put(KeyStroke.getKeyStroke(KeyEvent.VK_1 + i, 0), "ferramenta" + i);
-            acoes.put("ferramenta" + i, new AbstractAction() {
-                private static final long serialVersionUID = 1L;
-                @Override public void actionPerformed(ActionEvent e) { escolherFerramenta(f); }
-            });
+            acoes.put("ferramenta" + i, acao(() -> escolherFerramenta(f)));
         }
+    }
+
+    private static Action acao(Runnable r) {
+        return new AbstractAction() {
+            private static final long serialVersionUID = 1L;
+            @Override public void actionPerformed(ActionEvent e) { r.run(); }
+        };
     }
 
     // ------------------------------------------------------------------ ações
@@ -187,33 +307,41 @@ public final class JanelaPrincipal extends JFrame {
                 + " na grade.");
     }
 
+    /** Troca a estratégia sem reescrever a navegação: preserva a posição e invalida a rota. */
+    private void trocarBusca(Busca busca) {
+        executar(() -> navegador.trocarBusca(busca), busca == bfs
+                ? "BFS selecionada: rota mínima em número de passos."
+                : "DFS selecionada: encontra uma rota possível, não necessariamente a menor.");
+    }
+
     private void editar(Posicao celula, boolean botaoDireito, boolean arrastando) {
         Ferramenta f = botaoDireito ? Ferramenta.APAGAR : ferramenta;
         if (arrastando && f != Ferramenta.PAREDE && f != Ferramenta.APAGAR) return;
-        // Ao arrastar paredes, início e destino são apenas pulados, sem mensagem de erro.
-        if (arrastando && f == Ferramenta.PAREDE && (celula.equals(mapa.inicio()) || celula.equals(mapa.destino()))) return;
-        try {
-            // O Labirinto valida: não bloqueia marcadores nem põe marcador em parede.
+        Labirinto mapa = navegador.mapa();
+        // Ao arrastar paredes, células protegidas são apenas puladas, sem mensagem de erro.
+        if (arrastando && f == Ferramenta.PAREDE && (celula.equals(mapa.inicio()) || celula.equals(mapa.destino())
+                || celula.equals(navegador.posicaoAtual()))) return;
+        executar(() -> {
+            navegador.pausar(); // pausar antes de alterar o mapa
             switch (f) {
-                case PAREDE -> mapa.definirParede(celula, true);
-                case APAGAR -> mapa.definirParede(celula, false);
-                case INICIO -> mapa.definirInicio(celula);
-                case DESTINO -> mapa.definirDestino(celula);
+                case PAREDE -> navegador.definirParede(celula, true);
+                case APAGAR -> navegador.definirParede(celula, false);
+                case INICIO -> navegador.definirInicio(celula);
+                case DESTINO -> navegador.definirDestino(celula);
             }
-            avisar(switch (f) {
-                case INICIO -> "Início em (" + celula.linha() + ", " + celula.coluna() + ").";
-                case DESTINO -> "Destino em (" + celula.linha() + ", " + celula.coluna() + ").";
-                default -> "Mapa editado.";
-            });
-        } catch (IllegalArgumentException e) {
-            erro(e.getMessage());
-        }
-        atualizar();
+        }, switch (f) {
+            case INICIO -> "Início movido: o personagem recomeça dessa célula.";
+            case DESTINO -> "Destino movido: continue para recalcular a partir do personagem.";
+            default -> "Mapa editado: continue para recalcular a partir do personagem.";
+        });
     }
 
     private void dialogoDimensoes() {
-        JSpinner linhas = new JSpinner(new SpinnerNumberModel(mapa.linhas(), 1, Labirinto.MAX_DIMENSAO, 1));
-        JSpinner colunas = new JSpinner(new SpinnerNumberModel(mapa.colunas(), 1, Labirinto.MAX_DIMENSAO, 1));
+        navegador.pausar();
+        atualizar();
+        Labirinto atual = navegador.mapa();
+        JSpinner linhas = new JSpinner(new SpinnerNumberModel(atual.linhas(), 1, Labirinto.MAX_DIMENSAO, 1));
+        JSpinner colunas = new JSpinner(new SpinnerNumberModel(atual.colunas(), 1, Labirinto.MAX_DIMENSAO, 1));
         JRadioButton manter = new JRadioButton("Manter paredes e marcadores", true);
         JRadioButton vazia = new JRadioButton("Começar com a grade vazia");
         ButtonGroup grupo = new ButtonGroup();
@@ -230,22 +358,51 @@ public final class JanelaPrincipal extends JFrame {
         JPanel painel = new JPanel(new BorderLayout(0, 10));
         painel.add(campos, BorderLayout.NORTH);
         painel.add(opcoes, BorderLayout.CENTER);
-        painel.add(new JLabel("<html><small>Ao reduzir, o que sair da grade é cortado e os marcadores vêm para a borda."
-                + "</small></html>"), BorderLayout.SOUTH);
+        painel.add(new JLabel("<html><small>O personagem volta ao início. Ao reduzir, o que sair da grade é cortado"
+                + "<br>e os marcadores vêm para a borda.</small></html>"), BorderLayout.SOUTH);
         if (JOptionPane.showConfirmDialog(this, painel, "Dimensões do labirinto", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
         int l = (Integer) linhas.getValue(), c = (Integer) colunas.getValue();
-        Labirinto atual = mapa;
         trocarMapa(() -> manter.isSelected() ? EdicaoMapa.redimensionar(atual, l, c) : new Labirinto(l, c),
-                "Grade " + l + " × " + c + " pronta.");
+                "Grade " + l + " × " + c + " pronta; personagem no início.");
     }
 
-    /** Monta o mapa novo por completo antes de substituir o atual; em erro, nada muda. */
+    /** Célula a célula pelo navegador: preserva a posição do personagem. */
+    private void limparParedes() {
+        Labirinto mapa = navegador.mapa();
+        executar(() -> {
+            navegador.pausar();
+            for (int l = 0; l < mapa.linhas(); l++) {
+                for (int c = 0; c < mapa.colunas(); c++) {
+                    Posicao p = new Posicao(l, c);
+                    if (mapa.ehParede(p)) navegador.definirParede(p, false);
+                }
+            }
+        }, "Paredes removidas; personagem e marcadores mantidos.");
+    }
+
+    /** Monta o mapa novo por completo e só então o entrega ao navegador; em erro, nada muda. */
     private void trocarMapa(Supplier<Labirinto> fabrica, String sucesso) {
+        executar(() -> {
+            Labirinto novo = fabrica.get();
+            navegador.substituirLabirinto(novo);
+        }, sucesso);
+    }
+
+    private void executar(Runnable acao, String sucesso) {
         try {
-            mapa = fabrica.get();
-            avisar(sucesso);
-        } catch (IllegalArgumentException e) {
+            acao.run();
+            if (navegador.estado() == EstadoNavegacao.SEM_ROTA) {
+                erro("Destino inacessível a partir da posição atual. Abra uma passagem ou mova o destino.");
+            } else if (navegador.estado() == EstadoNavegacao.CONCLUIDO) {
+                avisar("Destino alcançado com " + navegador.algoritmo() + " em " + navegador.metricas().passosPercorridos()
+                        + " passos percorridos.");
+            } else if (sucesso != null) {
+                avisar(sucesso);
+            }
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            relogio.stop();
+            navegador.pausar();
             erro(e.getMessage());
         }
         atualizar();
@@ -254,14 +411,52 @@ public final class JanelaPrincipal extends JFrame {
     private void avisar(String texto) { mensagem.setText(texto); mensagem.setForeground(Tema.TEXTO_SUAVE); }
     private void erro(String texto) { mensagem.setText(texto); mensagem.setForeground(Tema.ERRO); }
 
+    // ------------------------------------------------------------------ estado → tela
+
     private void atualizar() {
+        EstadoNavegacao s = navegador.estado();
+        if (s == EstadoNavegacao.EM_MOVIMENTO) relogio.start(); else relogio.stop();
+        estado.setText(switch (s) {
+            case PRONTO -> "Pronto para calcular";
+            case ROTA_CALCULADA -> "Rota pronta";
+            case EM_MOVIMENTO -> "Em movimento";
+            case PAUSADO -> "Pausado";
+            case ROTA_INVALIDADA -> "Mapa ou algoritmo mudou: recalcule";
+            case SEM_ROTA -> "Destino inacessível";
+            case CONCLUIDO -> "Destino alcançado";
+        });
+        estado.setForeground(s == EstadoNavegacao.SEM_ROTA ? Tema.ERRO : Tema.AZUL_ESCURO);
+
+        boolean usandoBfs = navegador.algoritmo().equals(bfs.nome());
+        opcaoBfs.setSelected(usandoBfs);
+        opcaoDfs.setSelected(!usandoBfs);
+        explicacaoAlgoritmo.setText(html(usandoBfs
+                ? "Fila: garante o menor número de passos."
+                : "Pilha: acha uma rota possível, sem garantia de ser a menor."));
+
+        MetricasNavegacao m = navegador.metricas();
+        boolean temResultado = navegador.resultado().isPresent();
+        algoritmo.setText(navegador.algoritmo());
+        planejados.setText(m.passosPlanejados() < 0 ? "-" : String.valueOf(m.passosPlanejados()));
+        restantes.setText(m.passosRestantes() < 0 ? "-" : String.valueOf(m.passosRestantes()));
+        explorados.setText(temResultado ? String.valueOf(m.verticesExplorados()) : "-");
+        percorridos.setText(String.valueOf(m.passosPercorridos()));
+        tempo.setText(temResultado ? milissegundos(m.tempoBuscaNanos()) : "-");
+
+        pausar.setEnabled(s == EstadoNavegacao.EM_MOVIMENTO);
+        continuar.setEnabled(s != EstadoNavegacao.EM_MOVIMENTO && s != EstadoNavegacao.CONCLUIDO);
+        passo.setEnabled(s != EstadoNavegacao.EM_MOVIMENTO && s != EstadoNavegacao.CONCLUIDO);
+
+        Labirinto mapa = navegador.mapa();
         int paredes = EdicaoMapa.contarParedes(mapa);
-        int total = mapa.linhas() * mapa.colunas();
-        resumo.setText("<html><body style='width:235px'>" + mapa.linhas() + " × " + mapa.colunas() + " células · "
-                + paredes + " paredes · " + (total - paredes) + " livres<br>Início (" + mapa.inicio().linha() + ", "
-                + mapa.inicio().coluna() + ") · Destino (" + mapa.destino().linha() + ", " + mapa.destino().coluna()
-                + ")</body></html>");
-        grade.mostrar(mapa.copia());
+        resumo.setText(html(mapa.linhas() + " × " + mapa.colunas() + " células · " + paredes + " paredes · "
+                + (mapa.linhas() * mapa.colunas() - paredes) + " livres<br>Início (" + mapa.inicio().linha() + ", "
+                + mapa.inicio().coluna() + ") · Destino (" + mapa.destino().linha() + ", " + mapa.destino().coluna() + ")"));
+        grade.mostrar(mapa, navegador.posicaoAtual(), navegador.resultado().orElse(null), mostrarExploracao);
+    }
+
+    static String milissegundos(long nanos) {
+        return String.format(Locale.ROOT, "%.2f ms", nanos / 1_000_000.0).replace('.', ',');
     }
 
     /** Acompanha a largura da área de rolagem, evitando cortar botões e textos à direita. */
@@ -276,7 +471,7 @@ public final class JanelaPrincipal extends JFrame {
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
-            for (String chave : new String[]{"Button", "ToggleButton", "RadioButton", "Label", "Spinner"}) {
+            for (String chave : new String[]{"Button", "ToggleButton", "RadioButton", "CheckBox", "Label", "Spinner"}) {
                 UIManager.put(chave + ".font", Tema.fonte(Font.PLAIN, 12));
             }
             new JanelaPrincipal().setVisible(true);

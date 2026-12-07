@@ -1,0 +1,2 @@
+# O script de Linux/macOS precisa de LF mesmo quando o repositório é aberto no Windows.
+*.sh text eol=lf

@@ -1,12 +1,15 @@
 package br.edu.unb.mazerunner.testes;
 
+import br.edu.unb.mazerunner.busca.*;
 import br.edu.unb.mazerunner.edicao.*;
 import br.edu.unb.mazerunner.modelo.*;
+import br.edu.unb.mazerunner.navegacao.*;
 import java.util.*;
 
 /** Testes da parte de Maria Laura, sem bibliotecas externas; falhas encerram com código 1. */
 public final class TestesMaria {
     private static int aprovados;
+    private static int mapasAleatorios;
     private static Posicao p(int linha, int coluna) { return new Posicao(linha, coluna); }
     private static void verificar(boolean ok, String mensagem) {
         if (!ok) throw new AssertionError(mensagem);
@@ -26,6 +29,33 @@ public final class TestesMaria {
         try { acao.run(); aprovados++; System.out.println("OK  " + nome); }
         catch (Throwable t) { throw new AssertionError("FALHOU: " + nome, t); }
     }
+    private static ResultadoBusca dfs(Labirinto mapa) {
+        return new BuscaDFS().buscar(mapa, mapa.inicio(), mapa.destino());
+    }
+    private static ResultadoBusca bfs(Labirinto mapa, Posicao origem, Posicao destino) {
+        return new BuscaBFS().buscar(mapa, origem, destino);
+    }
+    /** Mesmas verificações estruturais usadas para a BFS. */
+    private static void validarRota(Labirinto mapa, ResultadoBusca r) {
+        igual(r.ordemExploracao().size(), new HashSet<>(r.ordemExploracao()).size());
+        for (Posicao posicao : r.ordemExploracao()) verificar(mapa.livre(posicao), "Explorou parede");
+        if (!r.encontrou()) { igual(-1, r.passos()); verificar(r.caminho().isEmpty(), "Caminho indevido"); return; }
+        igual(r.origem(), r.caminho().get(0)); igual(r.destino(), r.caminho().get(r.caminho().size() - 1));
+        igual(r.caminho().size(), new HashSet<>(r.caminho()).size());
+        for (int i = 0; i < r.caminho().size(); i++) {
+            verificar(mapa.livre(r.caminho().get(i)), "Rota atravessa parede");
+            if (i > 0) igual(1, r.caminho().get(i - 1).distanciaManhattan(r.caminho().get(i)));
+        }
+    }
+    private static Labirinto aleatorio(Random rng, int linhas, int colunas, double densidade) {
+        Labirinto m = new Labirinto(linhas, colunas);
+        for (int l = 0; l < linhas; l++) for (int c = 0; c < colunas; c++) {
+            Posicao q = p(l, c);
+            if (!q.equals(m.inicio()) && !q.equals(m.destino()) && rng.nextDouble() < densidade) m.definirParede(q, true);
+        }
+        return m;
+    }
+
     private static int livres(Labirinto m) {
         return m.linhas() * m.colunas() - EdicaoMapa.contarParedes(m);
     }
@@ -74,8 +104,93 @@ public final class TestesMaria {
         });
     }
 
+    private static void dfs() {
+        teste("DFS: nome, origem e destino seguem o contrato", () -> {
+            Labirinto m = new Labirinto(4, 5); ResultadoBusca r = dfs(m);
+            igual("DFS", new BuscaDFS().nome()); igual("DFS", r.algoritmo());
+            igual(m.inicio(), r.origem()); igual(m.destino(), r.destino()); verificar(r.encontrou(), "Não encontrou");
+            verificar(r.tempoNanos() >= 0, "Tempo negativo"); validarRota(m, r);
+        });
+        teste("DFS explora primeiro para cima e é determinística", () -> {
+            Labirinto m = new Labirinto(3, 3);
+            ResultadoBusca r = new BuscaDFS().buscar(m, p(1, 1), p(2, 2));
+            igual(List.of(p(1,1), p(0,1), p(0,2), p(0,0), p(1,2), p(2,2)), r.ordemExploracao());
+            igual(List.of(p(1,1), p(1,2), p(2,2)), r.caminho());
+            igual(r.ordemExploracao(), new BuscaDFS().buscar(m, p(1, 1), p(2, 2)).ordemExploracao());
+        });
+        teste("DFS encontra rota possível, mas não necessariamente mínima", () -> {
+            Labirinto m = new Labirinto(3, 3);
+            ResultadoBusca d = new BuscaDFS().buscar(m, p(2, 0), p(2, 2));
+            ResultadoBusca b = bfs(m, p(2, 0), p(2, 2));
+            igual(2, b.passos()); igual(6, d.passos()); validarRota(m, d);
+            igual(List.of(p(2,0), p(1,0), p(0,0), p(0,1), p(0,2), p(1,2), p(2,2)), d.caminho());
+        });
+        teste("DFS contorna paredes no desvio obrigatório", () -> {
+            Labirinto m = new Labirinto(5, 5); m.definirInicio(p(2, 0)); m.definirDestino(p(2, 4));
+            for (int i = 0; i < 4; i++) m.definirParede(p(i, 2), true);
+            ResultadoBusca r = dfs(m); verificar(r.encontrou(), "Não achou o desvio");
+            verificar(r.caminho().contains(p(4, 2)), "Não passou pela única abertura"); validarRota(m, r);
+        });
+        teste("DFS sem rota explora toda a região alcançável", () -> {
+            Labirinto m = new Labirinto(3, 4);
+            for (int l = 0; l < 3; l++) m.definirParede(p(l, 2), true);
+            ResultadoBusca r = dfs(m);
+            verificar(!r.encontrou(), "Atravessou parede"); igual(-1, r.passos()); verificar(r.caminho().isEmpty(), "Caminho indevido");
+            igual(Set.of(p(0,0), p(0,1), p(1,0), p(1,1), p(2,0), p(2,1)), new HashSet<>(r.ordemExploracao()));
+        });
+        teste("DFS sem diagonais e com origem igual ao destino", () -> {
+            Labirinto m = new Labirinto(2, 2); m.definirParede(p(0, 1), true); m.definirParede(p(1, 0), true);
+            ResultadoBusca r = dfs(m); verificar(!r.encontrou(), "Atravessou diagonal"); igual(1, r.verticesExplorados());
+            ResultadoBusca um = dfs(new Labirinto(1, 1)); igual(0, um.passos()); igual(List.of(p(0, 0)), um.caminho());
+            igual(0, new BuscaDFS().buscar(new Labirinto(3, 3), p(1, 1), p(1, 1)).passos());
+        });
+        teste("DFS rejeita origem/destino inválidos e não altera o mapa", () -> {
+            Labirinto m = new Labirinto(3, 3); m.definirParede(p(1, 1), true);
+            falha(IllegalArgumentException.class, () -> new BuscaDFS().buscar(m, p(1, 1), m.destino()));
+            falha(IllegalArgumentException.class, () -> new BuscaDFS().buscar(m, m.inicio(), p(3, 0)));
+            falha(NullPointerException.class, () -> new BuscaDFS().buscar(null, p(0, 0), p(1, 1)));
+            falha(NullPointerException.class, () -> new BuscaDFS().buscar(m, null, p(1, 1)));
+            dfs(m); igual(p(0, 0), m.inicio()); igual(p(2, 2), m.destino()); verificar(m.ehParede(p(1, 1)), "Mudou parede");
+        });
+        teste("DFS em 200x200 termina sem recursão e sem repetições", () -> {
+            Labirinto m = new Labirinto(200, 200); ResultadoBusca r = dfs(m);
+            verificar(r.encontrou(), "Não encontrou"); verificar(r.passos() >= 398, "Menor que o mínimo possível");
+            validarRota(m, r);
+            Labirinto fechado = new Labirinto(200, 200); fechado.definirParede(p(199, 198), true); fechado.definirParede(p(198, 199), true);
+            ResultadoBusca semRota = dfs(fechado); verificar(!semRota.encontrou(), "Atravessou parede");
+            igual(40000 - 3, semRota.verticesExplorados());
+        });
+        teste("DFS concorda com a BFS sobre existência de rota (mapas aleatórios)", () -> {
+            Random rng = new Random(2026);
+            for (int caso = 0; caso < 300; caso++) {
+                Labirinto m = aleatorio(rng, 2 + rng.nextInt(10), 2 + rng.nextInt(10), 0.35);
+                ResultadoBusca d = dfs(m), b = bfs(m, m.inicio(), m.destino());
+                igual(b.encontrou(), d.encontrou()); validarRota(m, d);
+                if (d.encontrou()) verificar(d.passos() >= b.passos(), "DFS menor que o mínimo da BFS");
+                else igual(new HashSet<>(b.ordemExploracao()), new HashSet<>(d.ordemExploracao()));
+                mapasAleatorios++;
+            }
+        });
+        teste("Navegador usa a DFS por trocarBusca e chega ao destino", () -> {
+            Navegador n = new Navegador(new Labirinto(3, 3)); n.definirInicio(p(2, 0)); n.definirDestino(p(2, 2));
+            n.calcularRota(); igual("BFS", n.algoritmo()); igual(2, n.metricas().passosPlanejados());
+            n.trocarBusca(new BuscaDFS()); igual("DFS", n.algoritmo());
+            igual(EstadoNavegacao.ROTA_INVALIDADA, n.estado()); verificar(n.resultado().isEmpty(), "Manteve rota da BFS");
+            n.continuar(); igual(6, n.metricas().passosPlanejados());
+            int limite = 100; while (n.estado() == EstadoNavegacao.EM_MOVIMENTO && limite-- > 0) n.avancar();
+            igual(p(2, 2), n.posicaoAtual()); igual(6, n.metricas().passosPercorridos()); igual(EstadoNavegacao.CONCLUIDO, n.estado());
+        });
+        teste("Trocar BFS↔DFS no meio do caminho preserva a posição", () -> {
+            Navegador n = new Navegador(new Labirinto(4, 4), new BuscaDFS()); n.passoManual(); n.passoManual();
+            Posicao atual = n.posicaoAtual(); n.trocarBusca(new BuscaBFS());
+            igual(atual, n.posicaoAtual()); igual(2, n.metricas().passosPercorridos());
+            n.continuar(); igual(atual, n.resultado().orElseThrow().origem());
+            igual(atual.distanciaManhattan(p(3, 3)), n.metricas().passosPlanejados());
+        });
+    }
+
     public static void main(String[] args) {
-        edicao();
-        System.out.println("\nAPROVADOS: " + aprovados + " testes de Maria.");
+        edicao(); dfs();
+        System.out.println("\nAPROVADOS: " + aprovados + " testes de Maria. Mapas aleatórios comparados com a BFS: " + mapasAleatorios + ".");
     }
 }

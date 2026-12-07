@@ -17,6 +17,7 @@ final class Tema {
     static final Color ROTA = new Color(96, 199, 168);
     static final Color EXPLORADA = new Color(150, 202, 238);
     static final Color PONTO_EXPLORADA = new Color(49, 104, 146);
+    static final Color REGIAO = new Color(248, 232, 176);
     static final Color INICIO = new Color(0, 132, 111);
     static final Color DESTINO = new Color(185, 114, 0);
     static final Color PERSONAGEM = new Color(51, 106, 213);

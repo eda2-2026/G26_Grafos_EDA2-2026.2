@@ -1,5 +1,7 @@
 package br.edu.unb.mazerunner.app;
 
+import br.edu.unb.mazerunner.analise.FloodFill;
+import br.edu.unb.mazerunner.analise.RegiaoAlcancavel;
 import br.edu.unb.mazerunner.busca.Busca;
 import br.edu.unb.mazerunner.busca.BuscaBFS;
 import br.edu.unb.mazerunner.busca.BuscaDFS;
@@ -46,6 +48,7 @@ public final class JanelaPrincipal extends JFrame {
     private final JLabel resumo = new JLabel(" ");
     private final JLabel estado = new JLabel(" ");
     private final JLabel explicacaoAlgoritmo = new JLabel(" ");
+    private final JLabel textoRegiao = new JLabel(" ");
     private final JLabel algoritmo = new JLabel(), planejados = new JLabel(), explorados = new JLabel(),
             tempo = new JLabel(), percorridos = new JLabel(), restantes = new JLabel();
     private final JRadioButton opcaoBfs = new JRadioButton("BFS (largura)", true);
@@ -57,6 +60,7 @@ public final class JanelaPrincipal extends JFrame {
     private final Timer relogio;
     private Ferramenta ferramenta = Ferramenta.PAREDE;
     private boolean mostrarExploracao = true;
+    private boolean mostrarRegiao;
 
     public JanelaPrincipal() {
         super("Maze Runner | Grupo 26 - EDA2 2026.2");
@@ -157,6 +161,16 @@ public final class JanelaPrincipal extends JFrame {
         exploracao.addActionListener(e -> { mostrarExploracao = exploracao.isSelected(); atualizar(); });
         p.add(linha(exploracao));
 
+        secao(p, "REGIÃO ALCANÇÁVEL");
+        JCheckBox regiao = new JCheckBox("Destacar com flood fill", false);
+        regiao.setOpaque(false);
+        regiao.setToolTipText("Marca toda a região livre conectada à posição atual do personagem.");
+        regiao.addActionListener(e -> { mostrarRegiao = regiao.isSelected(); atualizar(); });
+        p.add(linha(regiao));
+        textoRegiao.setFont(Tema.fonte(Font.PLAIN, 11));
+        textoRegiao.setForeground(Tema.TEXTO_SUAVE);
+        p.add(linha(textoRegiao));
+
         secao(p, "FERRAMENTAS");
         ButtonGroup grupo = new ButtonGroup();
         JPanel ferramentas = new JPanel(new GridLayout(2, 2, 6, 6));
@@ -203,7 +217,7 @@ public final class JanelaPrincipal extends JFrame {
         p.add(linha(metricas));
 
         secao(p, "PRÓXIMAS ETAPAS");
-        p.add(linha(texto("Flood fill da região alcançável, salvar/carregar mapas e mapas de exemplo.")));
+        p.add(linha(texto("Salvar/carregar mapas e mapas de exemplo.")));
         p.add(Box.createVerticalGlue());
         return p;
     }
@@ -452,7 +466,12 @@ public final class JanelaPrincipal extends JFrame {
         resumo.setText(html(mapa.linhas() + " × " + mapa.colunas() + " células · " + paredes + " paredes · "
                 + (mapa.linhas() * mapa.colunas() - paredes) + " livres<br>Início (" + mapa.inicio().linha() + ", "
                 + mapa.inicio().coluna() + ") · Destino (" + mapa.destino().linha() + ", " + mapa.destino().coluna() + ")"));
-        grade.mostrar(mapa, navegador.posicaoAtual(), navegador.resultado().orElse(null), mostrarExploracao);
+        // Recalculado a cada atualização: depois de qualquer edição a região nunca fica velha.
+        RegiaoAlcancavel r = mostrarRegiao ? FloodFill.preencher(mapa, navegador.posicaoAtual()) : null;
+        textoRegiao.setText(r == null ? " " : html(r.tamanho() + " células livres alcançáveis a partir do personagem. "
+                + (r.contem(mapa.destino()) ? "O destino <b>está</b> nessa região."
+                        : "<font color=#af2d2d>O destino <b>não está</b> nessa região: não há rota.</font>")));
+        grade.mostrar(mapa, navegador.posicaoAtual(), navegador.resultado().orElse(null), mostrarExploracao, r);
     }
 
     static String milissegundos(long nanos) {

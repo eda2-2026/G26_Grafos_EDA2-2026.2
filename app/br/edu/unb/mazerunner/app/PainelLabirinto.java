@@ -1,5 +1,6 @@
 package br.edu.unb.mazerunner.app;
 
+import br.edu.unb.mazerunner.analise.RegiaoAlcancavel;
 import br.edu.unb.mazerunner.busca.ResultadoBusca;
 import br.edu.unb.mazerunner.modelo.Labirinto;
 import br.edu.unb.mazerunner.modelo.Posicao;
@@ -11,7 +12,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 /**
- * Desenha a grade, a rota, as células exploradas e o personagem, e repassa
+ * Desenha a grade, a rota, as células exploradas, a região do flood fill e o personagem, e repassa
  * cliques/arrastos ao editor. Só recebe snapshots: nunca altera o mapa.
  */
 final class PainelLabirinto extends JPanel {
@@ -22,6 +23,7 @@ final class PainelLabirinto extends JPanel {
 
     private transient Labirinto mapa;
     private transient Posicao personagem;
+    private transient RegiaoAlcancavel regiao;
     private boolean[][] naRota, explorada;
     private boolean mostrarExploracao = true;
     private transient Editor editor;
@@ -49,12 +51,15 @@ final class PainelLabirinto extends JPanel {
     void definirEditor(Editor editor) { this.editor = editor; }
 
     /**
-     * Recebe o snapshot do mapa, a posição do personagem e o último resultado (ou null).
+     * Recebe o snapshot do mapa, a posição do personagem, o último resultado (ou null)
+     * e a região do flood fill (ou null quando o destaque está desligado).
      * As matrizes de consulta são montadas aqui, uma vez, e não a cada repaint.
      */
-    void mostrar(Labirinto mapa, Posicao personagem, ResultadoBusca resultado, boolean mostrarExploracao) {
+    void mostrar(Labirinto mapa, Posicao personagem, ResultadoBusca resultado, boolean mostrarExploracao,
+                 RegiaoAlcancavel regiao) {
         this.mapa = mapa;
         this.personagem = personagem;
+        this.regiao = regiao;
         this.mostrarExploracao = mostrarExploracao;
         naRota = new boolean[mapa.linhas()][mapa.colunas()];
         explorada = new boolean[mapa.linhas()][mapa.colunas()];
@@ -88,7 +93,9 @@ final class PainelLabirinto extends JPanel {
                 int x = x0 + c * tamanho, y = y0 + l * tamanho;
                 boolean parede = mapa.ehParede(p);
                 boolean exploradaVisivel = mostrarExploracao && explorada[l][c];
+                // Prioridade: rota > região do flood fill > explorada. A explorada mantém o ponto.
                 Color fundo = parede ? Tema.AZUL_ESCURO : naRota[l][c] ? Tema.ROTA
+                        : regiao != null && regiao.contem(p) ? Tema.REGIAO
                         : exploradaVisivel ? Tema.EXPLORADA : Tema.CELULA_LIVRE;
                 celula(g, x, y, fundo, parede ? Tema.AZUL_ESCURO : Tema.BORDA_CELULA, detalhado);
                 if (detalhado && exploradaVisivel && !naRota[l][c]) {
@@ -146,7 +153,8 @@ final class PainelLabirinto extends JPanel {
         x = item(g, x, y, Tema.ROTA, "rota");
         x = item(g, x, y, Tema.EXPLORADA, "exploradas");
         x = item(g, x, y, Tema.CELULA_LIVRE, "livre");
-        item(g, x, y, Tema.AZUL_ESCURO, "parede");
+        x = item(g, x, y, Tema.AZUL_ESCURO, "parede");
+        if (regiao != null) item(g, x, y, Tema.REGIAO, "região alcançável");
         String dimensoes = mapa.linhas() + " × " + mapa.colunas();
         g.setColor(Tema.TEXTO_SUAVE);
         g.drawString(dimensoes, getWidth() - 12 - g.getFontMetrics().stringWidth(dimensoes), 16);

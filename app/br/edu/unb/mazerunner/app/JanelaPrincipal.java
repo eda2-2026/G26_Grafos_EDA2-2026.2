@@ -11,16 +11,22 @@ import br.edu.unb.mazerunner.modelo.Posicao;
 import br.edu.unb.mazerunner.navegacao.EstadoNavegacao;
 import br.edu.unb.mazerunner.navegacao.MetricasNavegacao;
 import br.edu.unb.mazerunner.navegacao.Navegador;
+import br.edu.unb.mazerunner.persistencia.ArquivoMapa;
+import br.edu.unb.mazerunner.persistencia.ArquivoMapaException;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.function.Supplier;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
  * Janela do Maze Runner: editor, escolha BFS/DFS, rota e navegação do personagem.
@@ -61,6 +67,8 @@ public final class JanelaPrincipal extends JFrame {
     private Ferramenta ferramenta = Ferramenta.PAREDE;
     private boolean mostrarExploracao = true;
     private boolean mostrarRegiao;
+    /** Pasta inicial do seletor: mapas/ (exemplos) quando existir. */
+    private File pastaArquivos = new File("mapas").isDirectory() ? new File("mapas") : new File(System.getProperty("user.dir"));
 
     public JanelaPrincipal() {
         super("Maze Runner | Grupo 26 - EDA2 2026.2");
@@ -216,8 +224,14 @@ public final class JanelaPrincipal extends JFrame {
         metricas.add(metrica("RESTANTES", restantes));
         p.add(linha(metricas));
 
-        secao(p, "PRÓXIMAS ETAPAS");
-        p.add(linha(texto("Salvar/carregar mapas e mapas de exemplo.")));
+        secao(p, "ARQUIVO");
+        JButton abrir = new JButton("Abrir mapa…");
+        abrir.setToolTipText("Abre um arquivo .maze; os exemplos ficam na pasta mapas.");
+        abrir.addActionListener(e -> abrirMapa());
+        JButton salvar = new JButton("Salvar mapa…");
+        salvar.addActionListener(e -> salvarMapa());
+        p.add(linha(dupla(abrir, salvar)));
+        p.add(linha(texto("Exemplos em mapas/: rotas alternativas, sem solução e regiões isoladas.")));
         p.add(Box.createVerticalGlue());
         return p;
     }
@@ -393,6 +407,57 @@ public final class JanelaPrincipal extends JFrame {
                 }
             }
         }, "Paredes removidas; personagem e marcadores mantidos.");
+    }
+
+    private JFileChooser seletor() {
+        JFileChooser seletor = new JFileChooser(pastaArquivos);
+        seletor.setFileFilter(new FileNameExtensionFilter("Mapas do Maze Runner (*." + ArquivoMapa.EXTENSAO + ")",
+                ArquivoMapa.EXTENSAO));
+        return seletor;
+    }
+
+    /** O arquivo é validado por inteiro antes de substituir o mapa; em erro, o mapa aberto não muda. */
+    private void abrirMapa() {
+        navegador.pausar();
+        atualizar();
+        JFileChooser seletor = seletor();
+        if (seletor.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File arquivo = seletor.getSelectedFile();
+        pastaArquivos = arquivo.getParentFile();
+        Labirinto lido;
+        try {
+            lido = ArquivoMapa.carregar(arquivo.toPath());
+        } catch (ArquivoMapaException | IOException e) {
+            String motivo = e instanceof ArquivoMapaException ? e.getMessage()
+                    : "Não foi possível ler o arquivo (" + e.getClass().getSimpleName() + ": " + e.getMessage() + ").";
+            erro("Arquivo não carregado; o mapa atual foi mantido.");
+            JOptionPane.showMessageDialog(this, motivo, "Mapa inválido: " + arquivo.getName(), JOptionPane.ERROR_MESSAGE);
+            atualizar();
+            return;
+        }
+        executar(() -> navegador.substituirLabirinto(lido), "Mapa \"" + arquivo.getName() + "\" carregado ("
+                + lido.linhas() + " × " + lido.colunas() + "); personagem no início.");
+    }
+
+    private void salvarMapa() {
+        navegador.pausar();
+        atualizar();
+        JFileChooser seletor = seletor();
+        seletor.setSelectedFile(new File(pastaArquivos, "meu-labirinto." + ArquivoMapa.EXTENSAO));
+        if (seletor.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File arquivo = seletor.getSelectedFile();
+        if (!arquivo.getName().contains(".")) arquivo = new File(arquivo.getParentFile(), arquivo.getName() + "." + ArquivoMapa.EXTENSAO);
+        if (Files.exists(arquivo.toPath()) && JOptionPane.showConfirmDialog(this, "Substituir \"" + arquivo.getName() + "\"?",
+                "Arquivo existente", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        try {
+            ArquivoMapa.salvar(navegador.mapa(), arquivo.toPath());
+            pastaArquivos = arquivo.getParentFile();
+            avisar("Mapa salvo em \"" + arquivo.getName() + "\" (dimensões, paredes, início e destino).");
+        } catch (IOException e) {
+            erro("Não foi possível salvar o mapa.");
+            JOptionPane.showMessageDialog(this, e.getClass().getSimpleName() + ": " + e.getMessage(),
+                    "Erro ao salvar", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     /** Monta o mapa novo por completo e só então o entrega ao navegador; em erro, nada muda. */

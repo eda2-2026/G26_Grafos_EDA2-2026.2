@@ -111,6 +111,10 @@ Os testes do núcleo não precisam de janela gráfica. Testes automatizados não
 
 ## Demonstração Visual
 
+[![Apresentação do Maze Runner — Grupo 26](https://img.youtube.com/vi/DYsvYy8yat8/hqdefault.jpg)](https://youtu.be/DYsvYy8yat8)
+
+**[Assistir à apresentação do projeto no YouTube](https://youtu.be/DYsvYy8yat8)**
+
 Na prévia gráfica é possível:
 
 1. Calcular uma rota e distinguir o caminho verde das células exploradas em azul.

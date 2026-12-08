@@ -1,56 +1,118 @@
-# Maze Runner - Navegação em Labirintos com Grafos
+# 🧭 Maze Runner
 
-## Objetivo do Projeto
+**Navegação em labirintos com BFS, DFS e flood fill.**
+
+Trabalho 4 · Grupo 26 · Estruturas de Dados 2 · Universidade de Brasília · 2026.2
+
+[![Testes Java 17](https://github.com/eda2-2026/G26_Grafos_EDA2-2026.2/actions/workflows/testes.yml/badge.svg)](https://github.com/eda2-2026/G26_Grafos_EDA2-2026.2/actions/workflows/testes.yml)
+
+[Vídeo](#-apresentação) · [Executar](#-como-executar) · [Usar](#-como-usar) · [Algoritmos](#-algoritmos-e-representação) · [Testes](#-testes-e-validação) · [Equipe](#-equipe)
+
+## 🎯 Objetivo
 
 Representar o problema de encontrar uma rota em um ambiente com corredores e obstáculos. O Maze Runner permite editar um labirinto, escolher início e destino e acompanhar um personagem seguindo o caminho calculado. Quando o mapa muda, a navegação pode ser recalculada a partir da posição atual.
 
-Trabalho 4 do **Grupo 26**, da disciplina de **Estruturas de Dados 2**, no semestre **2026.2**.
+## 🎬 Apresentação
 
-## Características dos Dados e da Arquitetura
+[![Apresentação do Maze Runner — Grupo 26](https://img.youtube.com/vi/DYsvYy8yat8/hqdefault.jpg)](https://youtu.be/DYsvYy8yat8)
 
-* **Mapa:** grade de células livres e paredes, com início e destino editáveis.
-* **Grafo:** não direcionado e sem pesos; cada célula livre é um vértice e cada passagem ortogonal é uma aresta de custo 1.
-* **Vizinhanças:** cima, direita, baixo e esquerda, nessa ordem. Não há movimentos diagonais.
-* **Buscas:** BFS (fila) encontra a rota mínima em número de passos; DFS (pilha) encontra uma rota possível, sem garantia de mínimo. As duas seguem o mesmo contrato e podem ser trocadas na interface.
-* **Flood fill:** destaca a região livre alcançável a partir da posição atual e indica se o destino está nela.
-* **Navegação:** iniciar, pausar, continuar, avançar um passo e reiniciar na origem.
-* **Recálculo:** uma edição efetiva invalida a rota; ao continuar, a nova busca parte da posição atual do personagem.
-* **Métricas:** passos planejados, vértices explorados, passos percorridos e passos restantes.
-* **Editor:** paredes, início, destino e dimensões de 1 × 1 a 200 × 200, com clique e arraste.
-* **Arquivos:** salvar e carregar mapas em texto (`.maze`), com validação completa antes de substituir o mapa aberto.
-* **Interface:** janela final em Java Swing (`app/`), separada do núcleo. A prévia de teste do núcleo continua em `demo/`.
-* **Integração:** contrato comum de busca; a DFS foi incorporada sem reescrever o controlador de navegação.
+**[Assistir à apresentação do projeto no YouTube](https://youtu.be/DYsvYy8yat8)**
 
-### Origem dos Dados
+| Trecho | Conteúdo |
+| --- | --- |
+| [0:01 — Teoria](https://www.youtube.com/watch?v=DYsvYy8yat8&t=1s) | Grafo, BFS, predecessores, DFS, flood fill e complexidade |
+| [2:03 — Demonstração](https://www.youtube.com/watch?v=DYsvYy8yat8&t=123s) | Editor, buscas, navegação, recálculo e mapa de exemplo |
+| [4:42 — Complemento](https://www.youtube.com/watch?v=DYsvYy8yat8&t=282s) | Ferramentas, marcadores e velocidade |
 
-A interface abre com uma grade vazia de 13 × 21. O usuário pode desenhar paredes, mover início e destino, mudar as dimensões ou abrir um dos mapas de exemplo da pasta `mapas/`. Os mapas representam ambientes fictícios e podem ser salvos e reabertos como arquivos de texto.
+## 🚀 Como executar
 
-## Divisão de Responsabilidades
+### Pré-requisitos
 
-### Gabriel Ferreira
+* **JDK 17 ou superior**, incluindo `java` e `javac`. Apenas um JRE não é suficiente.
+* Ambiente gráfico para a janela Swing.
+* Nenhuma biblioteca externa.
 
-* Modelo do labirinto, coordenadas, vizinhanças e validações.
-* Implementação da BFS e reconstrução do caminho mínimo.
-* Controlador de navegação, pausa, reinício e recálculo.
-* Definição das métricas e contratos de integração.
-* Testes do modelo, BFS e navegação.
+### Baixando pelo Navegador
 
-### Maria Laura Cabral
+1. No repositório, clique em **Code > Download ZIP**.
+2. Extraia a pasta.
+3. No Windows, abra **iniciar.bat**. No Linux ou macOS, execute `sh executar.sh` na pasta extraída.
 
-* Janela final, grade e ferramentas do editor, inclusive a escolha das dimensões.
-* Integração da interface com o navegador: escolha BFS/DFS, controles de navegação e métricas.
-* Implementação da DFS pelo contrato comum de busca.
-* Flood fill para destacar a região alcançável.
-* Salvamento e carregamento de mapas, com validação, e os três mapas de exemplo.
-* Testes da DFS, do flood fill e dos arquivos.
+O executor procura o JDK em JAVA_HOME, na instalação padrão de Java e no PATH. Caso existam vários JDKs, configure JAVA_HOME para a versão 17 ou superior desejada.
 
-### Responsabilidade Compartilhada
+### Clonando o Projeto
 
-* Integração e revisão das duas partes.
-* Testes do fluxo completo da aplicação.
-* Documentação e apresentação do trabalho.
+```sh
+git clone https://github.com/eda2-2026/G26_Grafos_EDA2-2026.2.git
+cd G26_Grafos_EDA2-2026.2
+```
 
-## Como Funciona a Busca em Largura
+No Windows, abra `iniciar.bat` ou execute `.\iniciar.bat` no PowerShell. No Linux/macOS, execute `sh executar.sh`.
+
+
+A prévia de teste do núcleo continua disponível com `executar.cmd --previa` ou `sh executar.sh --previa`.
+
+Usar `sh executar.sh` também funciona quando o ZIP não preserva a permissão de execução. No Linux/macOS, mantenha o JDK em `JAVA_HOME` ou `java` e `javac` no `PATH`. No Windows, instalações fora da pasta padrão também podem ser encontradas por essas configurações.
+
+### Executando pela IDE
+
+Abra a pasta em uma IDE Java, selecione o JDK 17 ou superior, configure `src`, `app`, `demo` e `tests` como diretórios de código-fonte e execute `br.edu.unb.mazerunner.app.JanelaPrincipal`, com a pasta do projeto como diretório de trabalho (para que **Abrir mapa…** comece em `mapas/`).
+
+## 🎮 Como usar
+
+A janela começa com uma grade vazia de **13 × 21**. Os mapas são fictícios; desenhe seu cenário ou abra um exemplo da pasta `mapas/`.
+
+| Ação | Controle |
+| --- | --- |
+| Criar obstáculos | **Parede**, com clique ou arraste |
+| Remover obstáculos | **Apagar** ou botão direito do mouse |
+| Mover marcadores | **Início** ou **Destino**, depois clique em uma célula livre |
+| Alterar o tamanho | **Dimensões…**, de 1 × 1 a 200 × 200 |
+| Escolher a busca | **BFS** ou **DFS** |
+| Encontrar o caminho | **Calcular rota** |
+| Movimentar | **Iniciar / continuar**, **Pausar** e **Um passo** |
+| Analisar a conectividade | **Destacar com flood fill** |
+| Reutilizar um mapa | **Salvar mapa…** e **Abrir mapa…** |
+
+**Editar pausa o movimento e invalida a rota.** Ao continuar, a busca parte da posição atual. Mover o início reinicia o personagem; mover o destino preserva sua posição. Início, destino e posição do personagem não podem virar parede.
+
+**Limpar rota** preserva o mapa e a posição do personagem. **Limpar paredes** mantém início e destino. **Nova grade vazia** cria outro mapa com marcadores padrão.
+
+## 🗺️ Mapas de exemplo
+
+As medidas consideram cada mapa original, a partir do início e sem edições. A pasta `mapas/` traz três cenários de exemplo, abertos pelo botão **Abrir mapa…**:
+
+| Mapa | Situação | BFS | DFS | Flood fill a partir do início |
+| --- | --- | --- | --- | --- |
+| `rotas-alternativas.maze` | Três barreiras com duas passagens cada (ciclos) | 24 passos | 32 passos | 244 de 244 células livres |
+| `sem-solucao.maze` | Destino dentro de uma sala fechada | sem rota | sem rota | 208 de 243; destino fora da região |
+| `regioes-isoladas.maze` | Há rota, mas duas salas fechadas não são alcançáveis | 30 passos | 42 passos | 204 de 228; destino na região |
+
+## 📸 Interface
+
+**BFS e DFS no mapa com rotas alternativas:** a BFS encontra 24 passos; a DFS, 32.
+
+| BFS | DFS |
+| :---: | :---: |
+| <img src="docs/img/bfs-rotas-alternativas.png" width="420" alt="BFS no mapa com rotas alternativas" /> | <img src="docs/img/dfs-rotas-alternativas.png" width="420" alt="DFS no mapa com rotas alternativas" /> |
+
+**Flood fill:** no mapa com regiões isoladas, as duas salas fechadas ficam fora da região alcançável. No mapa sem solução, o destino fica fora dela e a navegação informa destino inacessível.
+
+| Regiões isoladas | Sem solução |
+| :---: | :---: |
+| <img src="docs/img/flood-fill-regioes-isoladas.png" width="420" alt="Flood fill no mapa com regiões isoladas" /> | <img src="docs/img/sem-solucao.png" width="420" alt="Destino inacessível no mapa sem solução" /> |
+
+## 🧠 Algoritmos e representação
+
+Cada **célula livre é um vértice** e cada passagem ortogonal é uma **aresta de custo 1**. O grafo é não direcionado e sem pesos. As vizinhanças são calculadas pelas coordenadas da grade, na ordem **cima, direita, baixo e esquerda**, sem diagonais.
+
+| Algoritmo | Estrutura | Objetivo | Parada |
+| --- | --- | --- | --- |
+| **BFS — busca em largura** | Fila | Menor número de passos | Retirar o destino ou esgotar a fila |
+| **DFS — busca em profundidade** | Pilha explícita | Caminho possível, sem garantia de mínimo | Retirar o destino ou esgotar a pilha |
+| **Flood fill — preenchimento de região** | Fila, neste código | Toda a região alcançável | Esgotar a fila, mesmo após alcançar o destino |
+
+### BFS e reconstrução
 
 A BFS começa na origem e explora seus vizinhos por camadas, usando uma fila. Cada célula é marcada quando entra na fila, evitando enfileiramentos repetidos. O predecessor registra de onde cada célula foi alcançada.
 
@@ -58,19 +120,23 @@ Ao retirar o destino da fila, o caminho é reconstruído pelos predecessores, do
 
 O caminho inclui origem e destino; a quantidade de passos é o tamanho da lista menos um. Se origem e destino coincidirem, são zero passos. Quando não há conexão, a aplicação informa destino inacessível.
 
-## Como Funciona a Busca em Profundidade
+### DFS e ordem de exploração
 
 A DFS usa uma pilha explícita (sem recursão), com as mesmas convenções da BFS: a célula é marcada como visitada ao entrar na pilha e registrada como explorada ao sair dela. Os vizinhos são empilhados na ordem inversa, para que "cima" seja processado primeiro.
 
 Por seguir um caminho até o fim antes de voltar, a DFS encontra uma rota sempre que ela existe e termina mesmo com ciclos, mas a rota não é necessariamente a menor. No mapa `rotas-alternativas`, por exemplo, a BFS faz 24 passos e a DFS, 32. A interface nunca apresenta a rota da DFS como mínima.
 
-## Como Funciona o Flood Fill
+**A DFS não escolhe ao acaso:** com o mesmo mapa, origem, destino e ordem de vizinhos, seu resultado é determinístico. Uma rota diferente da BFS decorre da ordem de exploração.
+
+### Flood fill e origem da região
 
 O flood fill parte da posição atual do personagem e marca, com uma fila, todas as células livres conectadas a ela, usando a mesma vizinhança ortogonal do modelo. Cada célula é marcada uma única vez. Ele apenas lê um snapshot do mapa: não altera paredes nem posições.
 
 Na interface, a região é pintada e uma mensagem informa quantas células são alcançáveis e se o destino está entre elas. Se não estiver, nenhuma busca encontrará rota. A região é recalculada a cada edição.
 
-## Complexidade e Métricas
+Em termos gerais, flood fill pode usar BFS ou DFS. **Neste projeto, sempre usa uma fila (BFS)**; a seleção BFS/DFS da interface muda apenas a busca de rota. O preenchimento parte da posição atual do personagem, que inicialmente coincide com o início.
+
+### Complexidade e métricas
 
 * Na notação de grafos, **V** é a quantidade de vértices (células livres) e **E** é a quantidade de arestas (passagens entre vizinhas). BFS, DFS e flood fill custam **O(V + E)** em tempo e **O(V)** em memória auxiliar, considerando as estruturas de visita do grafo.
 * Neste projeto, os vetores auxiliares abrangem toda a grade, inclusive as paredes. Definindo **n = linhas × colunas**, o tempo e a memória da implementação são **O(n)**: cada célula tem no máximo quatro vizinhos, de modo que V e E são limitados por uma constante vezes n. O modelo, a cópia do mapa, o desenho e a leitura ou gravação de um arquivo também têm custo O(n).
@@ -79,7 +145,9 @@ Na interface, a região é pintada e uma mensagem informa quantas células são 
 * Passos percorridos são acumulados até reiniciar ou substituir mapa/origem; recalcular não zera esse contador.
 * O tempo disponível no resultado mede a busca e a reconstrução, sem incluir a animação. Não constitui um benchmark comparativo.
 
-## Arquivos de Mapa
+Reconstruir uma rota de **k** posições custa **O(k)**.
+
+## 💾 Arquivos de mapa
 
 Os mapas são salvos em texto UTF-8 com a extensão `.maze`:
 
@@ -95,52 +163,11 @@ destino 2 3
 
 A primeira linha identifica o formato e sua versão. Coordenadas são `(linha, coluna)` a partir de zero; `.` é célula livre e `#` é parede. São salvos apenas dimensões, paredes, início e destino, sem a posição do personagem nem resultados de busca.
 
-Ao abrir, o arquivo é validado por inteiro antes de substituir o mapa: tamanho, cabeçalho e versão, dimensões de 1 a 200 (antes de alocar a grade), número e largura das linhas, símbolos, e início e destino dentro da grade e fora de paredes. Se algo estiver errado, uma mensagem explica o problema (com o número da linha, quando se aplica) e o mapa aberto não muda. Depois de carregar, o personagem começa na origem.
+Ao abrir, o arquivo é validado por inteiro antes de substituir o mapa: tamanho (máximo de 128 KiB), cabeçalho e versão, dimensões de 1 a 200 (antes de alocar a grade), número e largura das linhas, símbolos, e início e destino dentro da grade e fora de paredes. Se algo estiver errado, uma mensagem explica o problema (com o número da linha, quando se aplica) e o mapa aberto não muda. Depois de carregar, o personagem começa na origem.
 
-## Mapas de Exemplo
+## ✅ Testes e validação
 
-A pasta `mapas/` traz os três mapas pedidos, abertos pelo botão **Abrir mapa…**:
-
-| Mapa | Situação | BFS | DFS | Flood fill a partir do início |
-| --- | --- | --- | --- | --- |
-| `rotas-alternativas.maze` | Três barreiras com duas passagens cada (ciclos) | 24 passos | 32 passos | 244 de 244 células livres |
-| `sem-solucao.maze` | Destino dentro de uma sala fechada | sem rota | sem rota | 208 de 243; destino fora da região |
-| `regioes-isoladas.maze` | Há rota, mas duas salas fechadas não são alcançáveis | 30 passos | 42 passos | 204 de 228; destino na região |
-
-## Como Baixar e Executar
-
-### Pré-requisitos
-
-* JDK 17 ou superior.
-* Ambiente gráfico para a janela Swing.
-* Nenhuma biblioteca externa.
-
-### Baixando pelo Navegador
-
-1. No repositório, clique em **Code > Download ZIP**.
-2. Extraia a pasta.
-3. No Windows, abra **iniciar.bat**. No Linux ou macOS, execute `./executar.sh` na pasta extraída.
-
-O executor procura o JDK em JAVA_HOME, na instalação padrão de Java e no PATH. Caso existam vários JDKs, configure JAVA_HOME para a versão 17 ou superior desejada.
-
-### Clonando o Projeto
-
-```text
-git clone https://github.com/eda2-2026/G26_Grafos_EDA2-2026.2.git
-cd G26_Grafos_EDA2-2026.2
-iniciar.bat          (Windows)
-./executar.sh        (Linux ou macOS)
-```
-
-A prévia de teste do núcleo continua disponível com `executar.cmd --previa` ou `./executar.sh --previa`.
-
-### Executando pela IDE
-
-Abra a pasta em uma IDE Java, selecione o JDK 17 ou superior, configure `src`, `app`, `demo` e `tests` como diretórios de código-fonte e execute `br.edu.unb.mazerunner.app.JanelaPrincipal`, com a pasta do projeto como diretório de trabalho (para que **Abrir mapa…** comece em `mapas/`).
-
-## Executando os Testes
-
-No Windows, abra **testar.bat** ou execute `executar.cmd --test`. No Linux ou macOS, execute `./executar.sh --test`. As duas suítes rodam em sequência, a partir da pasta do projeto.
+No Windows, abra **testar.bat** ou execute `executar.cmd --test`. No Linux ou macOS, execute `sh executar.sh --test`. As duas suítes rodam em sequência, a partir da pasta do projeto.
 
 Ao todo são **72 testes**, todos sem bibliotecas externas.
 
@@ -157,33 +184,13 @@ As distâncias da BFS são verificadas em **4.328 consultas** contra um oráculo
 
 Os testes de lógica não precisam de janela gráfica. Testes automatizados não substituem a conferência visual dos controles.
 
-## Demonstração Visual
+### Verificação em outros ambientes
 
-[![Apresentação do Maze Runner — Grupo 26](https://img.youtube.com/vi/DYsvYy8yat8/hqdefault.jpg)](https://youtu.be/DYsvYy8yat8)
+O [GitHub Actions](https://github.com/eda2-2026/G26_Grafos_EDA2-2026.2/actions/workflows/testes.yml) compila e executa essas suítes com **JDK 17 em Windows e Linux**, em máquinas independentes do computador de desenvolvimento. Os jobs de lógica não precisam de janela gráfica.
 
-**[Assistir à apresentação do projeto no YouTube](https://youtu.be/DYsvYy8yat8)**
+Os resultados, ambientes e limites estão em **[VALIDACAO.md](VALIDACAO.md)**. macOS não faz parte da matriz automática.
 
-Na interface é possível:
-
-1. Desenhar paredes com clique e arraste, mover início e destino e escolher as dimensões.
-2. Escolher BFS ou DFS, calcular a rota e distinguir o caminho verde das células exploradas em azul.
-3. Iniciar, pausar e avançar o personagem; editar uma passagem da rota e continuar, recalculando da posição atual.
-4. Destacar com flood fill a região alcançável e verificar se o destino está nela.
-5. Salvar o mapa, reabri-lo e abrir os exemplos; um arquivo inválido mostra a mensagem e mantém o mapa.
-
-**BFS e DFS no mapa com rotas alternativas:** a BFS encontra 24 passos; a DFS, 32.
-
-| BFS | DFS |
-| :---: | :---: |
-| <img src="docs/img/bfs-rotas-alternativas.png" width="420" alt="BFS no mapa com rotas alternativas" /> | <img src="docs/img/dfs-rotas-alternativas.png" width="420" alt="DFS no mapa com rotas alternativas" /> |
-
-**Flood fill:** no mapa com regiões isoladas, as duas salas fechadas ficam fora da região alcançável. No mapa sem solução, o destino fica fora dela e a navegação informa destino inacessível.
-
-| Regiões isoladas | Sem solução |
-| :---: | :---: |
-| <img src="docs/img/flood-fill-regioes-isoladas.png" width="420" alt="Flood fill no mapa com regiões isoladas" /> | <img src="docs/img/sem-solucao.png" width="420" alt="Destino inacessível no mapa sem solução" /> |
-
-## Estrutura do Projeto
+## 🗂️ Organização do código
 
 ```text
 src/br/edu/unb/mazerunner/
@@ -198,6 +205,7 @@ demo/          Prévia Swing do núcleo
 tests/         TestesGabriel e TestesMaria
 mapas/         Três mapas de exemplo (.maze)
 docs/          Contratos de integração e capturas de tela
+.github/       Verificação automática Windows/Linux
 iniciar.bat    Inicializador da interface (Windows)
 testar.bat     Executor dos testes (Windows)
 executar.cmd   Compilação e seleção do JDK (Windows)
@@ -207,13 +215,19 @@ VALIDACAO.md   Resultados e limites da validação
 
 O núcleo em `src/` não depende de Swing. A interface altera o mapa apenas pelos métodos do navegador e desenha snapshots.
 
-## Limites da Versão
-
-O modelo e a interface aceitam de 1 a 200 linhas e colunas; em grades grandes as células ficam pequenas na tela. Os arquivos guardam apenas o mapa, não a posição do personagem nem resultados de busca. A navegação é simulada, não representa localização geográfica real. O controlador deve ser utilizado em uma única thread; a interface e a prévia usam a thread de eventos do Swing.
-
-## Equipe de Desenvolvimento
+## 👥 Equipe
 
 | Gabriel Ferreira | Maria Laura Cabral |
 | :---: | :---: |
 | <img src="https://github.com/diangellis.png" width="120" alt="Gabriel Ferreira" /> | <img src="https://github.com/Maria-Laura-Regis.png" width="120" alt="Maria Laura Cabral" /> |
 | [@diangellis](https://github.com/diangellis) | [@Maria-Laura-Regis](https://github.com/Maria-Laura-Regis) |
+
+### Responsabilidades
+
+- **Gabriel:** modelo, BFS, reconstrução, controlador de navegação, métricas, contratos e testes do núcleo.
+- **Maria Laura:** interface e editor finais, DFS, flood fill, persistência, mapas de exemplo e respectivos testes.
+- **Dupla:** integração, revisão, documentação e apresentação.
+
+## 📌 Limites
+
+O modelo e a interface aceitam de 1 a 200 linhas e colunas; em grades grandes as células ficam pequenas na tela. Os arquivos guardam apenas o mapa, não a posição do personagem nem resultados de busca. A navegação é simulada, não representa localização geográfica real. O controlador deve ser utilizado em uma única thread; a interface e a prévia usam a thread de eventos do Swing.

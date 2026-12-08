@@ -1,43 +1,42 @@
-# Validação
+# Validação do Maze Runner
 
-Em 06/12/2026, os 36 testes do núcleo passaram em Windows com JDK 26, compilando com `--release 17`.
+## Versão integrada
 
-A suíte foi executada novamente em 07/12/2026, antes da publicação do restante do núcleo, com os mesmos 36 testes aprovados. Essa verificação se refere à parte de Gabriel; a branch `maria/etapas` não foi alterada.
+BFS, DFS, flood fill, interface final e persistência estão na `main`, a partir do merge `f68d6d6` do PR #1. São **72 testes**, sem bibliotecas externas.
 
-## Cobertura
+## Conferência em Windows
 
-- Modelo: dimensões, bordas, paredes, marcadores, vizinhança ortogonal e cópias independentes.
-- BFS: caminho mínimo, ciclos, ausência de rota, origem igual ao destino e reconstrução do percurso.
-- Verificação independente: 4.328 consultas confrontadas com Floyd-Warshall em mapas pequenos. Esse algoritmo é usado somente como oráculo nos testes.
-- Escala: busca em grade livre de 200 × 200 células, sem recursão.
-- Navegação: pausa, avanço, reinício, troca de mapa/origem/destino, invalidação e recálculo a partir da posição atual.
-- Integração: aceitação de uma estratégia de teste com rota válida mais longa e rejeição de caminho inválido.
+Na revisão final, as duas suítes passaram com **JDK 26**, compilando com `--release 17`:
 
-## Executar
+- 36 testes de Gabriel: modelo, BFS, navegação e 4.328 consultas confrontadas com Floyd-Warshall.
+- 36 testes de Maria: DFS, flood fill, editor, arquivos e 360 mapas aleatórios comparados com BFS.
+- Grades de 200 × 200, ausência de rota, origem igual ao destino, troca de estratégia e recálculo.
+- Leitura/gravação em disco, conteúdos inválidos e preservação do mapa após erro.
 
-No Windows, abra `testar.bat` ou execute `executar.cmd --test`.
+Uma cópia limpa dos arquivos versionados foi extraída em uma pasta nova com espaços no nome, sem classes compiladas. O executor foi chamado a partir de outra pasta, sem `JAVA_HOME`, e compilou e aprovou os **72 testes**. Isso verifica independência dos caminhos do workspace e do build anterior.
+
+## Máquinas independentes
+
+O workflow [Testes Java 17](https://github.com/eda2-2026/G26_Grafos_EDA2-2026.2/actions/workflows/testes.yml) executa `executar.cmd --test` em Windows e `sh executar.sh --test` em Linux, com **Temurin JDK 17** em executores hospedados do GitHub.
+
+Cada resultado fica registrado no link acima. A matriz testa compilação e lógica; não abre a interface gráfica.
+
+## Interface
+
+- A janela integrada foi aberta no Windows.
+- O vídeo e as capturas de `docs/img/` mostram o editor, buscas, navegação e exemplos.
+- Na validação anterior da parte de Maria, registrada em Linux com OpenJDK 21 e Xvfb, houve cliques simulados para editor, buscas, movimento/pausa, recálculo, flood fill e abertura/salvamento. Esse registro é separado da matriz automática atual.
+- Abrir a janela e passar nos testes de lógica não equivale a validar todos os controles, resoluções ou configurações de tela.
+
+## Explicação do vídeo
+
+A transcrição automática de [DYsvYy8yat8](https://youtu.be/DYsvYy8yat8) foi comparada com o código. A explicação principal corresponde ao modelo em grade, BFS com fila, predecessores, DFS com pilha, flood fill sem parada no destino e custo linear no total de células.
+
+O README esclarece duas distinções: a DFS segue ordem determinística, não sorteia movimentos; e o flood fill implementado usa BFS a partir da posição atual do personagem. A escolha BFS/DFS na interface é da busca de rota. A conferência de transcrição não substitui uma avaliação audiovisual completa.
 
 ## Limites
 
-Os testes não dependem de janela gráfica. A prévia Swing foi aberta e inspecionada visualmente, mas a suíte não automatiza todos os cliques nem todas as resoluções de tela. Não foram executados testes em outros sistemas operacionais. DFS, flood fill e arquivos ainda não estão integrados nesta versão.
-
-## Validação da parte de Maria e da integração
-
-Em 07/12/2026, com a branch `maria/etapas` atualizada com a `main`, as duas suítes passaram em Linux com OpenJDK 21, compilando com `--release 17`: **36 testes de Gabriel e 36 de Maria**, executados por `./executar.sh --test`. A compilação com `-Xlint:all` não gerou avisos.
-
-### Cobertura da parte de Maria
-
-- DFS: ordem de exploração, rota válida e não necessariamente mínima, ausência de rota, origem igual ao destino, 200 × 200 sem recursão e 300 mapas aleatórios comparados com a BFS quanto à existência de rota.
-- Flood fill: regiões separadas, sem diagonais, sem alterar o mapa, recálculo após edição e comparação célula a célula com a BFS em 60 mapas aleatórios.
-- Arquivos: ida e volta, conteúdos inválidos com mensagem e preservação do mapa e da posição após erro de leitura.
-- Integração com o navegador: troca BFS/DFS preservando a posição, recálculo da posição atual e substituição do mapa após leitura válida.
-
-### Revisão da integração
-
-- A interface usa apenas os métodos públicos do `Navegador` descritos em `docs/INTEGRACAO.md`. Nenhum arquivo do núcleo de Gabriel (`modelo/`, `navegacao/`, `BuscaBFS`, `ResultadoBusca`, `demo/`, `TestesGabriel`) foi alterado pela parte de Maria.
-- A interface final foi aberta em servidor gráfico virtual (Xvfb), com cliques simulados por um programa auxiliar que não faz parte do projeto. Foram conferidos: editor com arrasto e marcadores protegidos, BFS e DFS, movimento e pausa, bloqueio e recálculo, destino inacessível, flood fill, abrir exemplo, arquivo inválido com mensagem, e salvar e reabrir. As capturas de `docs/img/` vêm dessa execução.
-
-### Limites
-
-- `executar.cmd`, usado por `iniciar.bat` e `testar.bat`, passou a compilar `app/`, abrir a interface final e rodar as duas suítes, mas não pôde ser executado no Windows neste ambiente. Precisa ser conferido no Windows antes da entrega.
-- Os cliques na janela foram simulados; a conferência manual dos botões em tela real faz parte do ensaio do vídeo.
+- macOS não foi executado nesta conferência.
+- Os jobs não testam a aparência do Swing nem a integração com o sistema de janelas.
+- O programa exige JDK 17+ e ambiente gráfico para abrir a janela.
+- O tempo exibido na interface não é um benchmark de desempenho.

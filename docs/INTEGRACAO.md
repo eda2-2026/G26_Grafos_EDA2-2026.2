@@ -90,3 +90,7 @@ Se houver erro de leitura/validação, mostre a mensagem e mantenha o mapa origi
 - Usar `metricas()` para os contadores e `estado()` para os botões.
 - Exibir ausência de rota como mensagem, não como caminho de zero passos.
 - DFS, flood fill e persistência continuam sendo implementações da sua parte; a prévia em `demo/` é uma bancada de teste e pode ser substituída pela interface final.
+
+## 6. Estado da integração
+
+A parte de Maria segue este contrato sem alterá-lo: `BuscaDFS` implementa `Busca` como na seção 1; a janela final (`app/JanelaPrincipal`) liga o núcleo como na seção 2 e edita apenas pelos métodos da seção 3; o flood fill (`analise/FloodFill`) lê o snapshot de `navegador.mapa()` e é recalculado a cada atualização da tela; e `persistencia/ArquivoMapa` segue a seção 4, validando o arquivo inteiro e definindo os marcadores antes das paredes, para só então chamar `substituirLabirinto`.
